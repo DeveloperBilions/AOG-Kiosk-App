@@ -11,7 +11,7 @@
      exchanges it for the mapped store account's kiosk session. No credentials
      in the link. Session lives under aog_dist_* keys, fully separate from the
      classic and auto flows. -->
-<script src="../config.js?v=autodist2"></script>
+<script src="../config.js?v=autodist3"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@400;500;600;700&display=swap');
   :root{--lime:#A5FF08;--mut:#6f7a55;--txt:#e9ffce}
@@ -112,7 +112,7 @@
           method: 'POST',
           cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ dist: useDist })
+          body: JSON.stringify({ dist: useDist, screen: typeof distScreenId === 'function' ? distScreenId() : '' })
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json.success || !json.data || !json.data.accessToken) {
