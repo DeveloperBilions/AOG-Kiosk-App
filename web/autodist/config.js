@@ -11,6 +11,24 @@
 (function (w) {
   w.AOG_API = 'https://aogclub.api.skynbliss.co/api';
 
+  // QA kiosk: pages served from the QA kiosk address use the QA API. Chosen
+  // by hostname so this file is identical on every branch, and merging to main
+  // can never point the TV fleet at QA.
+  if (location.hostname === 'aog.qa.kiosk.skynbliss.co') {
+    w.AOG_API = 'https://aog.qa.api.skynbliss.co/api';
+  }
+
+  // Testing: open any kiosk link once with ?env=qa (QA API) or ?env=local
+  // (a backend on this machine, port 5001) and this browser tab keeps using
+  // it until it is closed. Production links are unaffected.
+  try {
+    var envM = /[?&]env=(qa|local)(&|$)/.exec(location.search);
+    if (envM) sessionStorage.setItem('aog_env', envM[1]);
+    var env = sessionStorage.getItem('aog_env');
+    if (env === 'qa') w.AOG_API = 'https://aog.qa.api.skynbliss.co/api';
+    if (env === 'local') w.AOG_API = 'http://localhost:5001/api';
+  } catch (e) { /* storage unavailable */ }
+
   // localStorage keys — deliberately DIFFERENT from aog_token/* (classic) and
   // aog_auto_* (auto links) so the three sessions never collide.
   w.DIST_KEYS = {
@@ -24,7 +42,31 @@
     dist: 'aog_dist_id',
     /* Extra link params (?loc=... etc., everything except `dist`) captured
        by index.html as a JSON object — same contract as aog_auto_meta. */
-    meta: 'aog_dist_meta'
+    meta: 'aog_dist_meta',
+    /* Random per-screen ID for the Super Admin Kiosk Screens page. Several
+       screens at one venue share a dist ID and the signage player sends
+       nothing unique (same IP, same User-Agent), so each screen makes its
+       own ID once and sends it with every login-kiosk-dist call. Never
+       cleared: it belongs to the screen, like DIST_KEYS.dist. */
+    screen: 'aog_dist_screen_id'
+  };
+
+  /* This screen's ID, created on first use. Returns '' when storage is
+     unavailable (the backend then just skips the screen check-in). */
+  w.distScreenId = function () {
+    try {
+      var id = localStorage.getItem(w.DIST_KEYS.screen);
+      if (!id) {
+        id = (w.crypto && typeof w.crypto.randomUUID === 'function')
+          ? w.crypto.randomUUID()
+          : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+              var r = Math.random() * 16 | 0;
+              return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+            });
+        localStorage.setItem(w.DIST_KEYS.screen, id);
+      }
+      return id;
+    } catch (e) { return ''; }
   };
 
   /* Drop the dist-link session (logout / unrecoverable 401). Keeps the
@@ -104,7 +146,7 @@
         method: 'POST',
         cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ dist: dist })
+        body: JSON.stringify({ dist: dist, screen: w.distScreenId() })
       });
       var json = await res.json().catch(function () { return {}; });
       var d = (json && json.data) || null;
